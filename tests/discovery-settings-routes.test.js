@@ -63,7 +63,7 @@ test('settings page, password-verified DB save, reload across devices and search
         return { items: [] };
     };
     YouTubeCollector.prototype.search = async function () { searchedKey = this.apiKey; return { videos: [] }; };
-    modelPrototype.get = async ({ model }) => { checkedGemini++; assert.equal(model, getModel('discovery')); return { name: model }; };
+    modelPrototype.get = async ({ model }) => { checkedGemini++; assert.equal(model, getModel('discovery', process.env, false)); return { name: model }; };
     const app = require('../server');
     const server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));

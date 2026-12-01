@@ -236,7 +236,7 @@ test('disabled thoughts are absent from both the request and returned decision; 
     const f = fixture(async () => ({ candidates: [{ content: { parts: [{ thought: true, text: 'provider summary' }, { text: JSON.stringify(ready) }] } }] }),
         { env: { GEMINI_CREATIVE_INCLUDE_THOUGHTS: 'false' } });
     const result = await f.run();
-    assert.equal(f.calls[0].model, 'gemini-3.8-flash');
+    assert.equal(f.calls[0].model, 'gemini-4-hydrogen');
     assert.equal(f.calls[0].config.thinkingConfig.thinkingLevel, 'MEDIUM');
     assert.equal(f.calls[0].config.thinkingConfig.includeThoughts, undefined);
     assert.equal(result.thoughtSummaries, undefined); assert.equal(result.meta.thoughtSummaryCount, 0);

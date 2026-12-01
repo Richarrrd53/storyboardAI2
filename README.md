@@ -46,14 +46,16 @@ tests/               自動化、瀏覽器及真實服務驗證
    PORT=3000
    DATABASE_URL="postgresql://USER:PASSWORD@HOST:PORT/DATABASE"
    JWT_SECRET="replace-with-a-long-random-secret"
+   API_KEYS_ENCRYPTION_SECRET="at-least-32-random-characters"
    GOOGLE_CLOUD_PROJECT_ID="your-gcp-project-id"
+   GOOGLE_CLOUD_LOCATION="global"
    # GOOGLE_APPLICATION_CREDENTIALS="/absolute/path/to/credentials.json"
    # GCP_SERVICE_ACCOUNT_BASE64="base64-encoded-service-account-json"
    # YOUTUBE_API_KEY="your-youtube-data-api-key"
    # DISCOVERY_SETTINGS_SECRET="at-least-32-random-characters"
    ```
 
-   使用者登入後，須在 API 設定填入自己的 OpenAI、Gemini 或 YouTube 金鑰；未設定的服務無法使用，不會沿用伺服器金鑰或 ADC。正式環境務必設定自己的 `JWT_SECRET` 與 `DISCOVERY_SETTINGS_SECRET`。帳號綁定及加密方式見[探索模組說明](./lib/discovery/README.md)。
+   登入後可在 API 設定綁定個人金鑰。未綁定 Gemini 或 YouTube 時，若網站已設定並啟用對應服務，會使用網站的 Vertex AI 或 YouTube Data API。OpenAI 需要個人金鑰。帳號綁定及加密方式見[探索模組說明](./lib/discovery/README.md)。
 
 3. 同步資料庫結構並生成 Prisma Client：
 
@@ -74,18 +76,20 @@ tests/               自動化、瀏覽器及真實服務驗證
 
 ## AI 模型設定
 
-預設值以 `lib/ai/model-config.js` 為準，可透過環境變數分別覆寫：
+網站內建的 Vertex AI 模型預設如下。
 
 | 用途 | 環境變數 | 程式預設值 |
 | --- | --- | --- |
-| 快速任務 | `GEMINI_MODEL_FAST` | `gemini-3.5-flash-lite` |
-| 創作助手 | `GEMINI_MODEL_CREATIVE` | `gemini-3.8-flash` |
-| 文字分鏡 | `GEMINI_MODEL_STORY` | `gemini-3.8-flash` |
-| 圖片 | `GEMINI_MODEL_IMAGE` | `gemini-nano-banana-2.1` |
-| 影片探索 | `DISCOVERY_GEMINI_MODEL` | `gemini-3.8-flash` |
-| 預留進階文字分鏡 | `GEMINI_MODEL_PREMIUM_STORY` | `gemini-4-argon` |
+| 快速任務、提示詞優化、模板推薦 | `VERTEX_GEMINI_MODEL_FAST` | `gemini-4-hydrogen` |
+| 創作助手 | `VERTEX_GEMINI_MODEL_CREATIVE` | `gemini-4-hydrogen` |
+| 文字分鏡 | `VERTEX_GEMINI_MODEL_STORY` | `gemini-4-hydrogen` |
+| 圖片 | `VERTEX_GEMINI_MODEL_IMAGE` | `gemini-nano-banana-2.1` |
+| 影片探索 | `VERTEX_DISCOVERY_GEMINI_MODEL` | `gemini-4-hydrogen` |
+| 預留進階文字分鏡 | `VERTEX_GEMINI_MODEL_PREMIUM_STORY` | `gemini-4-hydrogen` |
 
-模型可用性取決於服務供應商、帳號與部署設定；設定的模型不支援時需自行調整。圖片設定為 1K，支援 16:9、9:16、3:2、2:3 和 1:1。創作助手可透過 `GEMINI_CREATIVE_THINKING_LEVEL`、`GEMINI_CREATIVE_INCLUDE_THOUGHTS` 和 `GEMINI_CREATIVE_TIMEOUT_MS` 調整；總期限預設本機 100 秒、Vercel 55 秒，覆寫範圍為 30–300 秒。
+Vertex AI 端點預設 `global`。Hydrogen 也支援 `us` 和 `eu`。快速任務使用 LOW thinking，創作討論、文字分鏡與影片分析預設使用 MEDIUM thinking。既有 `GEMINI_MODEL_*` 和 `DISCOVERY_GEMINI_MODEL` 變數用於個人 Gemini Developer API。若部署環境需要自訂網站內建模型，使用表中的 `VERTEX_` 變數。
+
+圖片設定為 1K，支援 16:9、9:16、3:2、2:3 和 1:1。創作助手可透過 `GEMINI_CREATIVE_THINKING_LEVEL`、`GEMINI_CREATIVE_INCLUDE_THOUGHTS` 和 `GEMINI_CREATIVE_TIMEOUT_MS` 調整。總期限預設本機 100 秒、Vercel 55 秒，覆寫範圍為 30–300 秒。
 
 ## 資料與 API
 
@@ -105,7 +109,7 @@ Prisma schema 包含 `User`、`Project`、`Shot` 和 `Template`。專案可包�
 
 ## 測試與部署
 
-帳號 API 隔離：所有使用者必須登入並在「設定 → API 設定」輸入自己的金鑰。後端不會沿用伺服器共用金鑰或 Vertex AI 憑證。金鑰以帳號 ID 綁定的加密 Cookie 保存在目前瀏覽器，不跨裝置同步；舊版未綁定帳號的 Cookie 不再讀取，須重新輸入。部署仍必須設定至少 32 字元的隨機 `DISCOVERY_SETTINGS_SECRET`，作為全站加密密鑰；它不是供使用者呼叫服務的 API 金鑰。
+個人 API 金鑰加密存放在資料庫，並綁定登入帳號。部署需設定至少 32 字元的隨機 `API_KEYS_ENCRYPTION_SECRET`。需匯入舊版 Cookie 時，保留部署原有的 `DISCOVERY_SETTINGS_SECRET`。
 
 ```bash
 npm test
@@ -113,7 +117,7 @@ npm test
 
 此命令執行 `tests/*.test.js`。瀏覽器測試和真實服務驗證是獨立腳本；例如設定 `RUN_VERTEX_LIVE=1` 後可執行 `node --test tests/creative-conversation.live.js` 或 `node --test tests/storyboard-generation.live.js`。真實服務測試需要有效憑證，並可能產生費用。
 
-Vercel 路由設定見 [vercel.json](./vercel.json)：API 轉至 `api/index.js`，探索頁有專用路由，其餘頁面轉至主外框。部署時設定資料庫、JWT，以及至少 32 字元的隨機 `DISCOVERY_SETTINGS_SECRET`；使用者 API 金鑰必須由各自帳號填寫。函式執行期限由 Vercel 專案設定決定，應確保足以涵蓋 AI 請求。
+Vercel 將 API 轉至 `api/index.js`，探索頁有專用路由，其餘頁面轉至主外框。部署時設定資料庫、JWT、金鑰加密密鑰及所需的 Google Cloud 憑證。函式執行期限由 Vercel 專案設定決定，應足以涵蓋 AI 請求。路由設定見 [vercel.json](./vercel.json)。
 # 生成圖片儲存
 
 分鏡生成圖片使用 Supabase Storage。請在 Supabase 建立公開讀取的 bucket，預設名稱為 `storyboard-images`；可用 `SUPABASE_STORAGE_BUCKET` 指定其他公開 bucket。伺服器需設定 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY`（或 `SUPABASE_SECRET_KEY`），金鑰僅供伺服器使用。瀏覽器使用伺服器簽發的上傳網址直接上傳圖片，資料庫僅保存圖片公開網址。既有的資料 URI 圖片仍可讀取。

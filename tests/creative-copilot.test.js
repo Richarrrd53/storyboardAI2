@@ -267,11 +267,15 @@ test('schema follows three-option limits; one invalid Gemini decision is repaire
     assert.ok(choiceSchema.required.includes('options'));
     let count = 0;
     const bad = ask(); bad.form.questions[0].options = Array.from({ length: 4 }, (_, i) => ({ value: String(i), label: `方向 ${i}` }));
-    const f = routeFixture(() => ({ text: JSON.stringify(++count === 1 ? bad : ready) }));
+    const previousPart = { text: JSON.stringify(bad), thoughtSignature: 'fixture-signature' };
+    const f = routeFixture(() => ++count === 1
+        ? { candidates: [{ content: { parts: [previousPart] } }] }
+        : { text: JSON.stringify(ready) });
     const result = await f.call();
     assert.equal(result.status, 200); assert.equal(result.data.action, 'ready');
     assert.equal(f.requests.length, 2);
     assert.ok(f.requests.every(r => r.model === require('../lib/ai/model-config').getModel('creative')));
+    assert.deepEqual(f.requests[1].contents.at(-2).parts, [previousPart]);
     const repair = JSON.parse(f.requests[1].contents.at(-1).parts[0].text);
     assert.equal(repair.repair, true); assert.match(repair.validationIssue, /選項數量/);
 });

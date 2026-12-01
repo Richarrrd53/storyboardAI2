@@ -6,19 +6,21 @@ const { vertexAuthOptions, vertexAvailable } = require('../lib/google-credential
 const { ApiSettings } = require('../lib/discovery/api-settings');
 
 test('task defaults and environment overrides are independent', () => {
-    assert.deepEqual(DEFAULT_MODELS, { fast: 'gemini-3.5-flash-lite', creative: 'gemini-3.8-flash', story: 'gemini-3.8-flash',
-        image: 'gemini-nano-banana-2.1', discovery: 'gemini-3.8-flash', premiumStory: 'gemini-4-argon' });
+    assert.deepEqual(DEFAULT_MODELS, { fast: 'gemini-4-hydrogen', creative: 'gemini-4-hydrogen', story: 'gemini-4-hydrogen',
+        image: 'gemini-nano-banana-2.1', discovery: 'gemini-4-hydrogen', premiumStory: 'gemini-4-hydrogen' });
     const names = { fast: 'GEMINI_MODEL_FAST', creative: 'GEMINI_MODEL_CREATIVE', story: 'GEMINI_MODEL_STORY', image: 'GEMINI_MODEL_IMAGE',
         discovery: 'DISCOVERY_GEMINI_MODEL', premiumStory: 'GEMINI_MODEL_PREMIUM_STORY' };
     for (const [task, name] of Object.entries(names)) {
-        const env = { [name]: ' custom-model ' };
+        const env = { [name]: ' custom-developer-model ', [`VERTEX_${name}`]: ' custom-model ' };
         for (const other of Object.keys(names)) assert.equal(getModel(other, env), other === task ? 'custom-model' : DEFAULT_MODELS[other]);
-        assert.equal(getModel(task, { [name]: ' ' }), DEFAULT_MODELS[task]);
+        assert.equal(getModel(task, { [name]: ' previous-model ', [`VERTEX_${name}`]: ' ' }), DEFAULT_MODELS[task]);
+        assert.equal(getModel(task, { ...env, GEMINI_API_KEY: 'fixture' }), 'custom-developer-model');
     }
 });
 
 test('text thinking and image settings cannot leak into other task types', () => {
-    assert.equal(getModelConfig('fast').config.thinkingConfig, undefined);
+    assert.deepEqual(getModelConfig('fast', {}, {}).config.thinkingConfig, { thinkingLevel: 'LOW' });
+    assert.equal(getModelConfig('fast', {}, { GEMINI_API_KEY: 'fixture' }).config.thinkingConfig, undefined);
     for (const task of ['creative', 'story', 'discovery']) {
         assert.equal(getModelConfig(task).config.thinkingConfig.thinkingLevel, 'MEDIUM');
         assert.equal(getModelConfig(task, { thinkingLevel: 'LOW' }).config.thinkingConfig.thinkingLevel, 'LOW');
@@ -35,14 +37,14 @@ test('text thinking and image settings cannot leak into other task types', () =>
 
 test('creative thinking and summaries have independent backend settings with no silent fallback', () => {
     const creative = getModelConfig('creative', {}, {});
-    assert.equal(creative.model, 'gemini-3.8-flash');
+    assert.equal(creative.model, 'gemini-4-hydrogen');
     assert.deepEqual(creative.config.thinkingConfig, { thinkingLevel: 'MEDIUM', includeThoughts: true });
     assert.equal(creative.config.responseMimeType, 'application/json');
-    const env = { GEMINI_CREATIVE_THINKING_LEVEL: 'LOW', GEMINI_CREATIVE_INCLUDE_THOUGHTS: 'false', GEMINI_MODEL_CREATIVE: 'explicit-model' };
+    const env = { GEMINI_CREATIVE_THINKING_LEVEL: 'LOW', GEMINI_CREATIVE_INCLUDE_THOUGHTS: 'false', VERTEX_GEMINI_MODEL_CREATIVE: 'explicit-model' };
     assert.deepEqual(getModelConfig('creative', {}, env).config.thinkingConfig, { thinkingLevel: 'LOW' });
     assert.equal(getModelConfig('creative', {}, env).model, 'explicit-model');
     assert.equal(getModelConfig('story', {}, env).config.thinkingConfig.thinkingLevel, 'MEDIUM');
-    assert.equal(getModelConfig('fast', {}, env).config.thinkingConfig, undefined);
+    assert.equal(getModelConfig('fast', {}, env).config.thinkingConfig.thinkingLevel, 'LOW');
     assert.equal(getModelConfig('creative', { includeThoughts: false }, {}).config.thinkingConfig.includeThoughts, undefined);
     for (const overrides of [{ GEMINI_CREATIVE_THINKING_LEVEL: 'INVALID' }, { GEMINI_CREATIVE_INCLUDE_THOUGHTS: 'maybe' }]) {
         assert.throws(() => getModelConfig('creative', {}, overrides), { code: 'AI_SCHEMA_ERROR' });
@@ -169,13 +171,17 @@ test('installed SDK serializes Vertex and Developer API requests with the expect
             googleAuthOptions: { authClient: { getRequestHeaders: async () => new Headers() } } });
         for (const task of ['fast', 'story', 'image', 'discovery']) await vertex.models.generateContent({ ...getModelConfig(task), contents: [{ text: 'fixture' }] });
         assert.ok(requests.every(request => request.url.startsWith('https://aiplatform.googleapis.com/')));
+        for (const index of [0, 1, 3]) assert.match(requests[index].url, /\/gemini-4-hydrogen:generateContent$/);
+        assert.match(requests[2].url, /\/gemini-nano-banana-2\.1:generateContent$/);
+        assert.equal(requests[0].body.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
         assert.equal(requests[1].body.generationConfig.thinkingConfig.thinkingLevel, 'MEDIUM');
         assert.equal(requests[3].body.generationConfig.responseMimeType, 'application/json');
         assert.deepEqual(requests[2].body.generationConfig, { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '16:9', imageSize: '1K' } });
         assert.ok(requests.every(request => !request.headers.has('x-goog-api-key')));
         const developer = new GoogleGenAI({ vertexai: false, apiKey: 'fixture-key' });
-        await developer.models.generateContent({ ...getModelConfig('discovery'), contents: [{ text: 'fixture' }] });
+        await developer.models.generateContent({ ...getModelConfig('discovery', {}, { GEMINI_API_KEY: 'fixture-key' }), contents: [{ text: 'fixture' }] });
         assert.match(requests[4].url, /^https:\/\/generativelanguage.googleapis.com\//);
+        assert.match(requests[4].url, /\/gemini-3\.8-flash:generateContent$/);
         assert.equal(requests[4].headers.get('x-goog-api-key'), 'fixture-key');
     } finally { global.fetch = originalFetch; }
 });

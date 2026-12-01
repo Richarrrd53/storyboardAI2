@@ -342,12 +342,13 @@ app.post('/api/discovery/settings', async (req, res) => {
             await new YouTubeCollector({ apiKey: updates.youtubeApiKey }).request('videos', { part: 'id', id: 'wToeNUwRb_k' });
         }
         if (updates.geminiApiKey) {
+            const model = getModel('discovery', process.env, false);
             try {
                 await new GoogleGenAI({ vertexai: false, apiKey: updates.geminiApiKey }).models.get({
-                    model: getModel('discovery'), config: { httpOptions: { timeout: 20000 } }
+                    model, config: { httpOptions: { timeout: 20000 } }
                 });
             } catch (error) {
-                const failure = reportAIError(error, { task: 'discovery-settings', provider: 'gemini-developer-api', model: getModel('discovery') });
+                const failure = reportAIError(error, { task: 'discovery-settings', provider: 'gemini-developer-api', model });
                 throw new Error('Gemini Developer API 連線檢查失敗：' + failure.message);
             }
         }
@@ -548,15 +549,16 @@ app.post('/api/discovery/analyze', async (req, res) => {
     if (typeof videoId !== 'string' || !/^[\w-]{11}$/.test(videoId) || !skill) {
         return res.status(400).json({ error: '影片 ID 或 SKILL 無效。' });
     }
+    const env = requestAIEnv();
+    const model = getModel('discovery', env);
     try {
-        const keys = discoverySettings.effective(req.apiSettingsSaved || {});
-        if (!keys.geminiApiKey && !enforceSiteGeminiLimit(req, res, 'gemini')) return;
-        const client = keys.geminiApiKey ? new GoogleGenAI({ vertexai: false, apiKey: keys.geminiApiKey }) : getGenAI();
-        if (keys.geminiApiKey) await client.models.get({ model: getModel('discovery'), config: { httpOptions: { timeout: 20000 } } });
-        res.json({ analysis: await analyzeVideo(client, videoId, skill),
-            provider: keys.geminiApiKey ? 'gemini-developer-api' : 'vertex-ai', model: getModel('discovery') });
+        if (!enforceSiteGeminiLimit(req, res, 'gemini')) return;
+        const client = getGenAI();
+        if (env.GEMINI_API_KEY) await client.models.get({ model, config: { httpOptions: { timeout: 20000 } } });
+        const analysis = await analyzeVideo(client, videoId, skill, { env });
+        res.json({ analysis, provider: env.GEMINI_API_KEY ? 'gemini-developer-api' : 'vertex-ai', model });
     } catch (error) {
-        const failure = reportAIError(error, { task: 'discovery', model: getModel('discovery') });
+        const failure = reportAIError(error, { task: 'discovery', model });
         if (failure.status === 429 && !res.get('Retry-After')) res.set('Retry-After', '60');
         res.status(failure.status).json({ error: failure.message, code: failure.code });
     }
@@ -1394,7 +1396,7 @@ app.post('/api/projects/:id/duplicate', async (req, res) => {
 
 // 共用 Gemini 圖片生成 helper
 async function runGeminiImageGeneration({ question, ratio }) {
-    return (await generateImage(getGenAI(), { question, ratio })).image[0];
+    return (await generateImage(getGenAI(), { question, ratio, env: requestAIEnv() })).image[0];
 }
 
 // POST 準備圖片 Signed Upload URL（前端直傳 Supabase Storage）

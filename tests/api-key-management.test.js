@@ -184,6 +184,7 @@ test('account-bound DB credentials, password re-auth, cross-device sync, legacy 
         // Site Gemini works for ask-gemini, copilot, discovery/analyze
         assert.equal((await api('/api/ask-gemini', { method: 'POST', body: { type: 'flash', question: 'hello' } })).status, 200);
         assert.equal(geminiCalls.at(-1).vertexai, true);
+        assert.equal(geminiCalls.at(-1).model, 'gemini-4-hydrogen');
 
         const creative = require('../public/js/features/creative-brief');
         const copilotRes = await api('/api/creation/copilot', {
@@ -192,10 +193,16 @@ test('account-bound DB credentials, password re-auth, cross-device sync, legacy 
         });
         assert.equal(copilotRes.status, 200);
         assert.equal(geminiCalls.at(-1).vertexai, true);
+        assert.equal((await copilotRes.json()).meta.model, 'gemini-4-hydrogen');
+
+        const storyRes = await api('/api/ask-gemini', { method: 'POST', body: { type: 'story', question: 'plan' } });
+        assert.equal(storyRes.status, 200);
+        assert.equal((await storyRes.json()).model, 'gemini-4-hydrogen');
 
         const analyzeRes = await api('/api/discovery/analyze', { method: 'POST', body: { videoId: 'abcdefghijk', skill: 'short-video-template-lab' } });
         assert.equal(analyzeRes.status, 200);
         assert.equal(geminiCalls.at(-1).vertexai, true);
+        assert.equal((await analyzeRes.json()).model, 'gemini-4-hydrogen');
 
         // 2. Wrong password cannot save personal keys
         const badSave = await api('/api/discovery/settings', {
@@ -237,6 +244,7 @@ test('account-bound DB credentials, password re-auth, cross-device sync, legacy 
         assert.equal((await api('/api/ask-gemini', { method: 'POST', token: token1DeviceB, body: { type: 'flash', question: 'personal' } })).status, 200);
         assert.equal(geminiCalls.at(-1).vertexai, false);
         assert.equal(geminiCalls.at(-1).apiKey, 'personal-gemini-key-1234567890');
+        assert.equal(geminiCalls.at(-1).model, 'gemini-3.5-flash-lite');
 
         // Personal Gemini failure MUST NOT fall back to Vertex AI
         const beforeFailCount = geminiCalls.length;

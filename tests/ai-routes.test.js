@@ -8,6 +8,7 @@ test('AI routes preserve task contracts, edited shots and provider isolation', a
         API_KEYS_ENCRYPTION_SECRET: 'fixture-only-db-encryption-secret-long-enough',
         DISCOVERY_SETTINGS_SECRET: 'fixture-only-encryption-secret-long-enough' });
     const { getModel } = require('../lib/ai/model-config');
+    const getPersonalModel = task => getModel(task, process.env, false);
     const sdkPath = require.resolve('@google/genai');
     const originalSdk = require(sdkPath);
     let request, response, thrown, checkedModel, clientOptions, writes = 0;
@@ -57,7 +58,7 @@ test('AI routes preserve task contracts, edited shots and provider isolation', a
         const copilot = await post('/api/creation/copilot', copilotInput);
         assert.equal(copilot.status, 200);
         assert.equal(copilot.data.action, 'ready');
-        assert.equal(request.model, getModel('creative'));
+        assert.equal(request.model, getPersonalModel('creative'));
         assert.equal(request.config.thinkingConfig.thinkingLevel, 'MEDIUM');
         assert.equal(request.config.responseMimeType, 'application/json');
         assert.ok(request.config.responseJsonSchema.properties.form);
@@ -80,7 +81,7 @@ test('AI routes preserve task contracts, edited shots and provider isolation', a
             response = parts([{ thought: true, text: 'ignore this summary' }, { text: '{"shots":' }, { text: '[]}' }]);
             const result = await post('/api/ask-gemini', { type, question: 'plan', model: 'untrusted-client-model' });
             assert.equal(result.status, 200);
-            assert.equal(request.model, getModel(task));
+            assert.equal(request.model, getPersonalModel(task));
             assert.deepEqual(JSON.parse(result.data.response), { shots: [] });
             assert.deepEqual(result.data.image, []);
             assert.equal(result.data.usage.totalTokens, null);
@@ -88,12 +89,12 @@ test('AI routes preserve task contracts, edited shots and provider isolation', a
         response = parts([{ text: 'done' }, { inlineData: { mimeType: 'image/jpeg', data: 'new' } }]);
         const image = await post('/api/ask-gemini', { type: 'image', question: 'scene', ratio: '9:16' });
         assert.deepEqual(image.data.image, ['data:image/jpeg;base64,new']);
-        assert.equal(request.model, getModel('image'));
+        assert.equal(request.model, getPersonalModel('image'));
         assert.equal(request.config.imageConfig.aspectRatio, '9:16');
         for (const key of ['temperature', 'topP', 'topK', 'seed']) assert.equal(request.config[key], undefined);
         const regen = await post('/api/projects/p/shots/s/regenerate', {});
         assert.equal(regen.status, 200);
-        assert.equal(request.model, getModel('image'));
+        assert.equal(request.model, getPersonalModel('image'));
         assert.equal(request.contents[0].text, 'Edited prompt');
         assert.equal(shot.payload.image, image.data.image[0]);
         assert.equal(shot.payload.custom, 'keep');
@@ -109,7 +110,7 @@ test('AI routes preserve task contracts, edited shots and provider isolation', a
         response = parts([{ thought: true, text: 'hidden' }, { text: 'A cyclist, ' }, { text: 'soft cinematic morning light.' }]);
         const optimized = await post('/api/projects/p/shots/s/optimize-prompt', { cameraDetails: { lens: '50mm' } });
         assert.equal(optimized.data.prompt, 'A cyclist, soft cinematic morning light.');
-        assert.equal(request.model, getModel('fast'));
+        assert.equal(request.model, getPersonalModel('fast'));
         for (const value of ['Edited shot', 'close-up', '50mm', 'calm', 'Watercolor', '9:16']) assert.ok(request.contents[0].text.includes(value));
         response = parts([{ text: '```json\n{}\n```' }]);
         assert.equal((await post('/api/projects/p/shots/s/optimize-prompt', {})).data.code, 'AI_EMPTY_CONTENT');
@@ -136,13 +137,13 @@ test('AI routes preserve task contracts, edited shots and provider isolation', a
         assert.equal(analysis.data.provider, 'gemini-developer-api');
         assert.equal(clientOptions.vertexai, false);
         assert.equal(clientOptions.project, undefined);
-        assert.equal(request.model, getModel('discovery'));
+        assert.equal(request.model, getPersonalModel('discovery'));
         assert.equal(request.config.thinkingConfig.thinkingLevel, 'MEDIUM');
         assert.match(request.contents[0].parts[0].fileData.fileUri, /youtube.com/);
         activeGeminiKey = 'fixture-developer-api-key-12345';
         const developer = await post('/api/discovery/analyze', { videoId: 'abcdefghijk', skill: 'short-video-template-lab' });
         assert.equal(developer.data.provider, 'gemini-developer-api');
-        assert.equal(checkedModel, getModel('discovery'));
+        assert.equal(checkedModel, getPersonalModel('discovery'));
         assert.equal(clientOptions.vertexai, false);
         assert.equal(clientOptions.project, undefined);
         assert.equal(clientOptions.googleAuthOptions, undefined);
