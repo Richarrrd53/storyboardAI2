@@ -504,6 +504,25 @@
       }
     },
 
+    async updateProjectPin(projectId, isPinned) {
+      const token = this.getAuthToken();
+      const nextPinned = Boolean(isPinned);
+      try {
+        const res = await fetch(`/api/projects/${projectId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ isPinned: nextPinned })
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, isPinned: nextPinned, data };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    },
+
     async duplicateProject(projectId) {
       const token = this.getAuthToken();
       try {
@@ -1587,6 +1606,78 @@
         return true;
       }
       return false;
+    },
+
+    async togglePinProject(p, card, refreshCallback) {
+      if (!p || !p.id) return false;
+      const oldPinned = Boolean(p.isPinned ?? p.metadata?.isPinned);
+      const nextPinned = !oldPinned;
+      const requestEpoch = ProjectStore.resetEpoch;
+      const targets = Array.from(new Set([
+        p,
+        ...(ProjectStore.getProjects() || []).filter(project => project.id === p.id),
+        ProjectStore.getProjectDetail(p.id)
+      ].filter(Boolean)));
+      const snapshots = targets.map(project => ({
+        project,
+        isPinned: project.isPinned,
+        hadPinned: Object.prototype.hasOwnProperty.call(project, 'isPinned'),
+        metadata: project.metadata,
+        hadMetadata: Object.prototype.hasOwnProperty.call(project, 'metadata')
+      }));
+      function applyPin(project, pinned, serverProject) {
+        project.isPinned = Boolean(pinned);
+        const metadata = project.metadata && typeof project.metadata === 'object' && !Array.isArray(project.metadata)
+          ? project.metadata : {};
+        project.metadata = { ...metadata, isPinned: Boolean(pinned) };
+        if (serverProject?.updateAt) project.updateAt = serverProject.updateAt;
+      }
+
+      ProjectStore.projectsGeneration++;
+      ProjectStore.detailGenerations[p.id] = (ProjectStore.detailGenerations[p.id] || 0) + 1;
+      delete ProjectStore.inFlightDetailsPromises[p.id];
+      targets.forEach(project => applyPin(project, nextPinned));
+
+      const toastFn = typeof global !== 'undefined' && typeof global.showSpaToast === 'function'
+        ? global.showSpaToast
+        : () => {};
+
+      if (typeof refreshCallback === 'function') refreshCallback();
+      ProjectStore.notify({ type: 'pin_updated_optimistic', project: p, isPinned: nextPinned, oldPinned });
+
+      try {
+        const res = await ProjectsApi.updateProjectPin(p.id, nextPinned);
+        if (requestEpoch !== ProjectStore.resetEpoch) return false;
+        if (res.ok) {
+          const serverProject = res.data?.project;
+          const savedPinned = serverProject && (typeof serverProject.isPinned === 'boolean' || typeof serverProject.metadata?.isPinned === 'boolean')
+            ? Boolean(serverProject.isPinned ?? serverProject.metadata?.isPinned)
+            : nextPinned;
+          targets.forEach(project => applyPin(project, savedPinned, serverProject));
+          (ProjectStore.getProjects() || []).filter(project => project.id === p.id)
+            .forEach(project => applyPin(project, savedPinned, serverProject));
+          toastFn(savedPinned ? `分鏡「${p.title}」已置頂。` : `已取消置頂「${p.title}」。`);
+          if (typeof refreshCallback === 'function') refreshCallback();
+          ProjectStore.notify({ type: 'pin_updated', project: p, isPinned: savedPinned });
+          return true;
+        }
+        throw new Error(res.data?.error || res.error || '更新置頂狀態失敗');
+      } catch (err) {
+        if (requestEpoch !== ProjectStore.resetEpoch) return false;
+        console.error('Failed to update project pin on server', err);
+        snapshots.forEach(({ project, isPinned: prevPinned, hadPinned, metadata, hadMetadata }) => {
+          if (hadPinned) project.isPinned = prevPinned;
+          else delete project.isPinned;
+          if (hadMetadata) project.metadata = metadata;
+          else delete project.metadata;
+        });
+        if (typeof refreshCallback === 'function') refreshCallback();
+        ProjectStore.notify({ type: 'pin_update_rollback', project: p, isPinned: oldPinned });
+        if (typeof global !== 'undefined' && typeof global.alert === 'function') {
+          global.alert(err.message || '更新置頂狀態失敗，請稍後再試');
+        }
+        return false;
+      }
     },
 
     async batchUpdateProjectTags(projectIds, newTags, refreshCallback) {

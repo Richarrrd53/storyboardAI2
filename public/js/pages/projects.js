@@ -146,6 +146,9 @@
         return (!tagSet || tags.some(t => tagSet.has(t))) && (!query || searchable.includes(query));
       })
       .sort((a, b) => {
+        const aPinned = Boolean(a?.isPinned ?? a?.metadata?.isPinned);
+        const bPinned = Boolean(b?.isPinned ?? b?.metadata?.isPinned);
+        if (aPinned !== bPinned) return aPinned ? -1 : 1;
         const collator = projectCollator;
         const date = (p, created) => {
           const value = Date.parse(created ? (p.createAt || p.createdAt || '') : (p.updateAt || p.updatedAt || p.createAt || p.createdAt || ''));

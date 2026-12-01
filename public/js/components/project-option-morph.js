@@ -33,7 +33,16 @@
         </button>
       `;
     } else {
+      const isPinned = Boolean(project.isPinned ?? project.metadata?.isPinned);
       menuContent.innerHTML = `
+        <button class="morph-item pin${isPinned ? ' is-pinned' : ''}" type="button" data-action="togglePin">
+          <span class="morph-item-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+            </svg>
+          </span>
+          <span>${isPinned ? '取消置頂' : '置頂分鏡'}</span>
+        </button>
         <button class="morph-item rename" type="button" data-action="rename">
           <span class="morph-item-icon">
             <svg data-im-icon="pencil" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -133,7 +142,7 @@
           const environment=typeof window!=='undefined'?window:root;
           const fallback=typeof global!=='undefined'?global:{};
           const actions=opts.projectActions||environment.ProjectActions||fallback.ProjectActions;
-          const names={rename:'renameProject',tags:'editProjectTags',duplicate:'duplicateProject',export:'exportProject',delete:'deleteProject',restore:'restoreProject',permanentDelete:'permanentDeleteProject'};
+          const names={togglePin:'togglePinProject',rename:'renameProject',tags:'editProjectTags',duplicate:'duplicateProject',export:'exportProject',delete:'deleteProject',restore:'restoreProject',permanentDelete:'permanentDeleteProject'};
           const name=names[item.dataset.action],action=actions?.[name]||environment[name]||fallback[name];
           const refresh=()=>{opts.refreshCallback?.();(environment.updateSidebarProjects||fallback.updateSidebarProjects)?.();};
           if(typeof action==='function') action(project,...(item.dataset.action==='export'?[]:[card,refresh]));
@@ -143,7 +152,7 @@
     card?.classList?.add('is-menu-open','is-expanded');
     const iconSize=parseFloat(root.getComputedStyle?.(trigger)?.getPropertyValue?.('--folder-option-icon-size'))||15;
     const onClose=opts.onClose;
-    return engine().open(trigger,{...opts,content:menuContent,width:opts.width||196,height:isHistory?112:256,placement:'below',align:opts.align??trigger.dataset?.morphAlign,label:'專案選單',
+    return engine().open(trigger,{...opts,content:menuContent,width:opts.width||196,height:isHistory?112:304,placement:'below',align:opts.align??trigger.dataset?.morphAlign,label:'專案選單',
       triggerIconHTML:`<svg width="${iconSize}" height="${iconSize}" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="5" r="1.5"/><circle cx="8" cy="11" r="1.5"/></svg>`,
       onClosing:reason=>{
         const environment = typeof window !== 'undefined' ? window : root;

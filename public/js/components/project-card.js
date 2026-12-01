@@ -244,6 +244,38 @@
     return '保留 30 天後自動刪除';
   }
 
+  function resolveProjectTags(p) {
+    const rawTags = Array.isArray(p?.tags) ? p.tags : p?.metadata?.tags;
+    return Array.isArray(rawTags)
+      ? Array.from(new Set(rawTags.filter(t => typeof t === 'string').map(t => t.trim()).filter(Boolean)))
+      : [];
+  }
+
+  function resolveProjectPinned(p, isHistory = false) {
+    if (isHistory || p?.is_deleted) return false;
+    return Boolean(p?.isPinned ?? p?.metadata?.isPinned);
+  }
+
+  function buildTabInnerHTML(tags, isPinned) {
+    const hasTags = tags.length > 0;
+    const primaryTag = hasTags ? escapeHtml(tags[0]) : '未分類';
+    const tabAria = hasTags ? `標籤：${tags.map(escapeHtml).join('、')}` : '未分類';
+    return `
+      <span class="project-folder-tab-tag ${hasTags ? 'has-tags' : 'is-uncategorized'}" aria-label="${tabAria}">
+        <span class="project-folder-tab-dot" aria-hidden="true"></span>
+        <span class="project-folder-tab-tag-text">${primaryTag}</span>
+        ${tags.length > 1 ? `<span class="project-folder-tab-tag-more">${tags.length - 1}+</span>` : ''}
+      </span>
+      ${isPinned ? `
+        <span class="project-folder-pin-bookmark" aria-label="已置頂" title="已置頂">
+          <svg viewBox="0 0 14 18" fill="currentColor" aria-hidden="true">
+            <path d="M2 0h10a2 2 0 0 1 2 2v15.2a.8.8 0 0 1-1.32.61L7 12.9l-5.68 4.91A.8.8 0 0 1 0 17.2V2a2 2 0 0 1 2-2Z"/>
+          </svg>
+        </span>
+      ` : ''}
+    `;
+  }
+
   function renderProjectCard(p, options = {}) {
     if (!p) return '';
     const variant = options.variant || (options.isCompact ? 'compact' : 'default');
@@ -271,11 +303,9 @@
 
     const hasSecondary = shotsCount > 1;
 
-    const rawTags = Array.isArray(p.tags) ? p.tags : p.metadata?.tags;
-    const tags = Array.isArray(rawTags)
-      ? Array.from(new Set(rawTags.filter(t => typeof t === 'string').map(t => t.trim()).filter(Boolean)))
-      : [];
+    const tags = resolveProjectTags(p);
     const hasTags = tags.length > 0;
+    const isPinned = resolveProjectPinned(p, isHistory);
 
     return `
       <div class="project-preview-zone project-folder-preview-stack" data-ratio="${cleanRatio}">
@@ -300,8 +330,8 @@
       </div>
       <div class="project-folder-shell">
         <div class="project-folder-header-row">
-          <div class="project-folder-tab">
-            <span class="project-folder-tab-dot"></span>
+          <div class="project-folder-tab${isPinned ? ' is-pinned' : ''}">
+            ${buildTabInnerHTML(tags, isPinned)}
           </div>
           <span class="project-select-indicator" aria-hidden="true">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
@@ -408,12 +438,10 @@
     const variant = options.variant || (options.isCompact ? 'compact' : 'default');
     const isHistory = Boolean(options.isHistory || p.is_deleted);
     const shotsCount = p.shotCount || p.shotsCount || (Array.isArray(p.shots) ? p.shots.length : 0);
-    const rawTags = Array.isArray(p.tags) ? p.tags : p.metadata?.tags;
-    const tags = Array.isArray(rawTags)
-      ? Array.from(new Set(rawTags.filter(t => typeof t === 'string').map(t => t.trim()).filter(Boolean)))
-      : [];
+    const tags = resolveProjectTags(p);
+    const isPinned = resolveProjectPinned(p, isHistory);
     const timeKey = isHistory ? formatTrashRetentionText(p) : formatRelativeTime(p.updateAt || p.updatedAt || p.createAt);
-    return `${p.id}|${variant}|${isHistory ? 1 : 0}|${p.title || ''}|${normalizeRatio(p.ratio)}|${shotsCount}|${timeKey}|${tags.join(',')}|${p.cover || ''}`;
+    return `${p.id}|${variant}|${isHistory ? 1 : 0}|${isPinned ? 1 : 0}|${p.title || ''}|${normalizeRatio(p.ratio)}|${shotsCount}|${timeKey}|${tags.join(',')}|${p.cover || ''}`;
   }
 
   function patchCardElement(card, p, options = {}) {
@@ -459,10 +487,18 @@
     }
 
     // 4. Tags row (incremental update without touching .project-option-btn)
-    const rawTags = Array.isArray(p.tags) ? p.tags : p.metadata?.tags;
-    const tags = Array.isArray(rawTags)
-      ? Array.from(new Set(rawTags.filter(t => typeof t === 'string').map(t => t.trim()).filter(Boolean)))
-      : [];
+    const tags = resolveProjectTags(p);
+    const isPinned = resolveProjectPinned(p, isHistory);
+    const tabEl = card.querySelector('.project-folder-tab');
+    if (tabEl) {
+      tabEl.classList?.toggle?.('is-pinned', isPinned);
+      const nextTabSig = `${isPinned ? 1 : 0}|${tags.join('\u0001')}`;
+      if (tabEl.dataset?.tabSig !== nextTabSig) {
+        if (tabEl.dataset) tabEl.dataset.tabSig = nextTabSig;
+        tabEl.innerHTML = buildTabInnerHTML(tags, isPinned);
+      }
+    }
+    card.classList?.toggle?.('is-pinned', isPinned);
     const displayTags = variant === 'compact' ? tags.slice(0, 2) : tags;
     const extraCount = variant === 'compact' && tags.length > 2 ? tags.length - 2 : 0;
     const tagsSig = `${displayTags.join('\u0001')}|${extraCount}`;

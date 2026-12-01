@@ -859,6 +859,7 @@ app.get('/api/projects', async (req, res) => {
                 ...rest,
                 cover: dynamicCover,
                 tags: (p.metadata && typeof p.metadata === 'object' && Array.isArray(p.metadata.tags)) ? p.metadata.tags : [],
+                isPinned: Boolean(p.metadata && typeof p.metadata === 'object' && p.metadata.isPinned),
                 shotCount: _count ? _count.shots : (Array.isArray(p.shots) ? p.shots.length : 0),
                 deletedAt: p.deletedAt ? new Date(p.deletedAt).toISOString() : null,
                 retention,
@@ -1236,15 +1237,15 @@ app.post('/api/projects/:id/restore', async (req, res) => {
     }
 });
 
-// PATCH update project (e.g. rename title, tags)
+// PATCH update project (e.g. rename title, tags, isPinned)
 app.patch('/api/projects/:id', async (req, res) => {
     try {
         const decoded = requireAuthUser(req, res);
         if (!decoded) return;
         const { id } = req.params;
-        const { title, tags } = req.body;
+        const { title, tags, isPinned } = req.body;
 
-        if (title === undefined && tags === undefined) {
+        if (title === undefined && tags === undefined && isPinned === undefined) {
             return res.status(400).json({ error: '請提供要更新的欄位' });
         }
 
@@ -1253,6 +1254,8 @@ app.patch('/api/projects/:id', async (req, res) => {
         if (project.authorId !== decoded.id) return res.status(403).json({ error: '沒有權限修改此專案' });
 
         const dataToUpdate = {};
+        const currentMetadata = (project.metadata && typeof project.metadata === 'object' && !Array.isArray(project.metadata)) ? project.metadata : {};
+        let nextMetadata = null;
 
         if (title !== undefined) {
             if (!title || !title.trim()) {
@@ -1266,11 +1269,24 @@ app.patch('/api/projects/:id', async (req, res) => {
                 return res.status(400).json({ error: 'Tags 必須為陣列' });
             }
             const cleanTags = Array.from(new Set(tags.map(t => String(t || '').trim()).filter(Boolean)));
-            const currentMetadata = (project.metadata && typeof project.metadata === 'object' && !Array.isArray(project.metadata)) ? project.metadata : {};
-            dataToUpdate.metadata = {
+            nextMetadata = {
                 ...currentMetadata,
                 tags: cleanTags
             };
+        }
+
+        if (isPinned !== undefined) {
+            if (typeof isPinned !== 'boolean') {
+                return res.status(400).json({ error: 'isPinned 必須為布林值' });
+            }
+            nextMetadata = {
+                ...(nextMetadata || currentMetadata),
+                isPinned
+            };
+        }
+
+        if (nextMetadata) {
+            dataToUpdate.metadata = nextMetadata;
         }
 
         const updated = await prisma.project.update({
@@ -1281,6 +1297,7 @@ app.patch('/api/projects/:id', async (req, res) => {
         const formatted = {
             ...updated,
             tags: (updated.metadata && typeof updated.metadata === 'object' && Array.isArray(updated.metadata.tags)) ? updated.metadata.tags : [],
+            isPinned: Boolean(updated.metadata && typeof updated.metadata === 'object' && updated.metadata.isPinned),
             createAt: toTaipeiTZ(updated.createAt),
             updateAt: toTaipeiTZ(updated.updatedAt || updated.createAt)
         };
@@ -1857,6 +1874,7 @@ app.get('/api/projects/:id', async (req, res) => {
         const formattedProject = {
             ...project,
             tags: (project.metadata && typeof project.metadata === 'object' && Array.isArray(project.metadata.tags)) ? project.metadata.tags : [],
+            isPinned: Boolean(project.metadata && typeof project.metadata === 'object' && project.metadata.isPinned),
             cover: dynamicCover,
             deletedAt: project.deletedAt ? new Date(project.deletedAt).toISOString() : null,
             retention,

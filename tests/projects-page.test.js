@@ -702,3 +702,13 @@ test('tag dialog resolves the shared animation loaded after the page module',()=
   modal.close();assert.deepEqual(calls,['open','close']);assert.equal(mockDocument.body.querySelector('.project-tags-modal-overlay'),null);
  } finally {global.ModalAnimation=previous;ProjectsPage.closeTagModal({immediate:true,restoreFocus:false});}
 });
+
+test('ProjectsPage: pinned projects sort ahead of unpinned projects across sort modes', () => {
+ const list = [
+  { id: '1', title: 'A 新建未置頂', updateAt: '2026-03-01', isPinned: false },
+  { id: '2', title: 'Z 較舊已置頂', updateAt: '2026-01-01', isPinned: true },
+  { id: '3', title: 'B 次新已置頂', updateAt: '2026-02-01', metadata: { isPinned: true } }
+ ];
+ assert.deepEqual(ProjectsPage.getFilteredAndSortedProjects(list, null, { sort: 'updated', direction: 'desc' }).map(p => p.id), ['3', '2', '1']);
+ assert.deepEqual(ProjectsPage.getFilteredAndSortedProjects(list, null, { sort: 'name', direction: 'asc' }).map(p => p.id), ['3', '2', '1']);
+});

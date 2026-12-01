@@ -68,7 +68,12 @@
 
     return projectsList
       .filter(p => !p.is_deleted && !isPendingDelete(p.id))
-      .sort((a, b) => new Date(b.updateAt || b.createAt) - new Date(a.updateAt || a.createAt))
+      .sort((a, b) => {
+        const aPinned = Boolean(a?.isPinned ?? a?.metadata?.isPinned);
+        const bPinned = Boolean(b?.isPinned ?? b?.metadata?.isPinned);
+        if (aPinned !== bPinned) return aPinned ? -1 : 1;
+        return new Date(b.updateAt || b.createAt) - new Date(a.updateAt || a.createAt);
+      })
       .slice(0, 4);
   }
 

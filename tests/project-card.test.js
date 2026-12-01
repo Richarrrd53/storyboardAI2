@@ -241,3 +241,28 @@ test('Readonly folder uses the same anatomy without controls, ids, or title navi
  assert.ok(!/<button|<a[ >]|\bid=/.test(html));assert.ok(html.includes('Long &lt;title&gt;'));
  const browse=ProjectCard.renderProjectCard(p);assert.ok(browse.includes('href="/project/preview"'));
 });
+
+test('Tab tag pill and pinned bookmark render states and signature updates', () => {
+ const uncategorized = ProjectCard.renderProjectCard({ id: 'p0', title: 'No tags', ratio: '16:9', tags: [] });
+ assert.ok(uncategorized.includes('project-folder-tab-tag is-uncategorized'));
+ assert.ok(uncategorized.includes('未分類'));
+ assert.ok(!uncategorized.includes('project-folder-pin-bookmark'));
+
+ const singleTag = ProjectCard.renderProjectCard({ id: 'p1', title: 'One tag', ratio: '16:9', tags: ['短影音'] });
+ assert.ok(singleTag.includes('project-folder-tab-tag has-tags'));
+ assert.ok(singleTag.includes('短影音'));
+ assert.ok(!singleTag.includes('project-folder-tab-tag-more'));
+
+ const multiPinned = ProjectCard.renderProjectCard({ id: 'p2', title: 'Multi', ratio: '16:9', tags: ['商業廣告', '短影音', '品牌'], isPinned: true });
+ assert.ok(multiPinned.includes('project-folder-tab is-pinned'));
+ assert.ok(multiPinned.includes('project-folder-pin-bookmark'));
+ assert.ok(multiPinned.includes('商業廣告'));
+ assert.ok(multiPinned.includes('2+'));
+
+ const historyPinned = ProjectCard.renderProjectCard({ id: 'p3', title: 'Trash', ratio: '16:9', isPinned: true, is_deleted: true }, { isHistory: true });
+ assert.ok(!historyPinned.includes('project-folder-pin-bookmark'));
+
+ const sigUnpinned = ProjectCard.getCardSignature({ id: 'p4', title: 'S', ratio: '16:9', isPinned: false });
+ const sigPinned = ProjectCard.getCardSignature({ id: 'p4', title: 'S', ratio: '16:9', isPinned: true });
+ assert.notEqual(sigUnpinned, sigPinned);
+});

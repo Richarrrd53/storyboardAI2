@@ -28,6 +28,10 @@
     if (card.dataset && project.id !== undefined) {
       card.dataset.id = project.id;
     }
+    const isDeleted = Boolean(project.is_deleted || card.classList?.contains('project-card-deleted'));
+    const isPinned = Boolean(!isDeleted && (project.isPinned ?? project.metadata?.isPinned));
+    card.classList?.toggle?.('is-pinned', isPinned);
+    card.querySelector?.('.project-folder-tab')?.classList?.toggle?.('is-pinned', isPinned);
   }
 
   function resolveCurrentProject(card, fallbackProject) {
@@ -119,7 +123,8 @@
     if (card.classList?.contains('is-expanded')) keepClasses.push('is-expanded');
     if (card.classList?.contains('is-selected')) keepClasses.push('is-selected');
 
-    card.className = `project-card project-folder-card variant-${variant}${isDeleted ? ' project-card-deleted' : ''}${keepClasses.length ? ' ' + keepClasses.join(' ') : ''}`;
+    const isPinned = Boolean(!isDeleted && (project.isPinned ?? project.metadata?.isPinned));
+    card.className = `project-card project-folder-card variant-${variant}${isDeleted ? ' project-card-deleted' : ''}${isPinned ? ' is-pinned' : ''}${keepClasses.length ? ' ' + keepClasses.join(' ') : ''}`;
 
     const cleanupFns = [];
     const getSelectionController = () => opts.selectionController || card.closest?.('#projects-grid')?._selectionController;
