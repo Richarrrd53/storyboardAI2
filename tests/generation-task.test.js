@@ -552,3 +552,27 @@ test('image upload failure forbids Base64 fallback, marks pending_retry, and suc
   assert.ok(patch);
   assert.ok(!String(patch.body.payloadPatch.image || '').startsWith('data:'));
 });
+
+test('direct storage PUT failure falls back to server-assisted shot image upload', async () => {
+  const f = fixture((url, body, init) => {
+    if (url === '/api/ask-gemini' && body?.type === 'image') {
+      return response({ image: ['data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='] });
+    }
+    if (String(url).startsWith('https://storage.test/upload')) {
+      return response({}, false, 403);
+    }
+    if (String(url).endsWith('/image') && init.method === 'POST') {
+      return response({ storageRef: 'storage://storyboard-images/projects/project-42/shots/fallback.png' });
+    }
+    return undefined;
+  });
+  const pending = f.task.start(options());
+  await f.drain(); await pending;
+  const state = f.task.getState();
+  assert.equal(state.status, 'completed');
+  assert.equal(state.save.status, 'saved');
+  const serverUploads = f.calls.filter(c => String(c.url).endsWith('/image'));
+  assert.equal(serverUploads.length, 2);
+  const patch = f.calls.find(c => c.url === '/api/projects/project-42/shots/shot-1');
+  assert.equal(patch.body.payloadPatch.image, 'storage://storyboard-images/projects/project-42/shots/fallback.png');
+});

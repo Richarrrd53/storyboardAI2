@@ -46,7 +46,6 @@
 /* ── Primary Button ── */
 .btn-primary {
   background-color: var(--color-action-primary-default);
-  background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.08));
   color: var(--white, #ffffff);
   box-shadow: 0 1px 3px rgba(37, 99, 235, 0.2);
   border-color: transparent;

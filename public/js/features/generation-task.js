@@ -288,6 +288,7 @@
           for (const shot of detail.project?.shots || []) run.projectShotIds[shot.order] = shot.id;
         }
         const uploadFailures = [];
+        let firstUploadError = '';
         for (const shot of result.generatedShotData) {
           const shotId = run.projectShotIds[shot.order];
           if (!shotId) throw new Error('無法取得已儲存的鏡頭編號，請稍後重試儲存。');
@@ -301,6 +302,7 @@
               if (!match) {
                 shot.payload.uploadStatus = 'pending_retry';
                 shot.payload.uploadError = '不支援的圖片格式，無法儲存。';
+                firstUploadError ||= shot.payload.uploadError;
                 uploadFailures.push(shot.order);
                 continue;
               }
@@ -309,11 +311,30 @@
                 const upload = await requestJSON(run, controller, `/api/projects/${encodeURIComponent(run.projectId)}/shots/${encodeURIComponent(shotId)}/image-upload`, {
                   method: 'POST', headers, body: JSON.stringify({ contentType })
                 });
-                const bytes = Uint8Array.from(atob(match[2]), char => char.charCodeAt(0));
-                const response = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType, 'x-upsert': 'false' }, body: bytes, signal: controller.signal });
-                assertRun(run, controller);
-                if (!response.ok) throw new Error('圖片上傳至儲存空間失敗，請重試儲存。');
-                const permanentRef = upload.storageRef || upload.publicUrl;
+                let permanentRef = null;
+                let directPutError = null;
+                try {
+                  const bytes = Uint8Array.from(atob(match[2].replace(/\s+/g, '')), char => char.charCodeAt(0));
+                  const response = await fetch(upload.uploadUrl, { method: 'PUT', headers: { 'Content-Type': contentType, 'x-upsert': 'false' }, body: bytes, signal: controller.signal });
+                  assertRun(run, controller);
+                  if (!response.ok) throw new Error(`圖片上傳至儲存空間失敗（HTTP ${response.status}），請重試儲存。`);
+                  permanentRef = upload.storageRef || upload.publicUrl;
+                } catch (putError) {
+                  assertRun(run, controller);
+                  if (putError.name === 'AbortError') throw putError;
+                  directPutError = putError;
+                }
+                if (!permanentRef) {
+                  // Fallback to server-assisted upload when direct browser PUT to signed URL fails (within serverless payload limit).
+                  if (imageRef.length <= 4 * 1024 * 1024) {
+                    const serverUpload = await requestJSON(run, controller, `/api/projects/${encodeURIComponent(run.projectId)}/shots/${encodeURIComponent(shotId)}/image`, {
+                      method: 'POST', headers, body: JSON.stringify({ dataUri: imageRef, prompt: shot.payload?.finalPrompt || '' })
+                    });
+                    permanentRef = serverUpload.storageRef;
+                  } else {
+                    throw directPutError || new Error('圖片上傳至儲存空間失敗，請重試儲存。');
+                  }
+                }
                 run.uploadedImages[shot.order] = { source: imageRef, storageRef: permanentRef, url: upload.publicUrl };
                 shot.payload.uploadStatus = 'uploaded';
                 shot.payload.uploadError = null;
@@ -324,6 +345,7 @@
                 // Strictly forbid Base64 fallback: mark shot pending retry while preserving other succeeded shots.
                 shot.payload.uploadStatus = 'pending_retry';
                 shot.payload.uploadError = uploadError.message || '圖片上傳失敗，等待重試';
+                firstUploadError ||= shot.payload.uploadError;
                 uploadFailures.push(shot.order);
                 continue;
               }
@@ -339,7 +361,8 @@
           });
         }
         if (uploadFailures.length > 0) {
-          throw new Error(`第 ${uploadFailures.join('、')} 鏡圖片上傳至儲存空間失敗，已保留其他完成的鏡頭，請點擊重試儲存。`);
+          const reason = firstUploadError ? `（${firstUploadError}）` : '';
+          throw new Error(`第 ${uploadFailures.join('、')} 鏡圖片上傳至儲存空間失敗${reason}，已保留其他完成的鏡頭，請點擊重試儲存。`);
         }
       } else {
         const metadata = {

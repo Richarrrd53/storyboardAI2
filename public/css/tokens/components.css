@@ -6,7 +6,7 @@
 
 :root {
   /* ── Button Component Tokens ── */
-  --button-primary-bg:           linear-gradient(135deg, var(--color-action-primary-default), var(--color-action-primary-hover));
+  --button-primary-bg:           var(--color-action-primary-default);
   --button-primary-text:         var(--white);
   --button-primary-hover-shadow: var(--shadow-brand-glow);
   --button-secondary-bg:         var(--slate-100);

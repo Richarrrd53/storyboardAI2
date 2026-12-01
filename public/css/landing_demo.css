@@ -230,7 +230,6 @@ body {
 /* 主膠囊按鈕 */
 .btn-primary {
     background-color: var(--primary-blue);
-    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.08));
     color: #ffffff;
     box-shadow: 0 4px 15px rgba(37, 99, 235, 0.2);
 }
