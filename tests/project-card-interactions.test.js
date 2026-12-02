@@ -477,3 +477,34 @@ test('ProjectCardInteractions: mobile title remains stationary under its gradien
  assert.ok(!titleEl.style.transform.includes('translateX(-'));PCI.unbind(card);
  global.matchMedia=()=>({matches:false});
 });
+
+test('ProjectCardInteractions: mobile tab click toggles is-tab-expanded without navigating', () => {
+  global.window = global;
+  global.matchMedia = query => ({ matches: query === '(max-width: 768px)' });
+  const PCI = loadInteractionsModule();
+  const { card } = createTestProjectCard();
+  const tab = createMockElement('div', '', 'project-folder-tab');
+  card.appendChild(tab);
+
+  let revealCalled = 0;
+  PCI.bind(card, { id: 'mobile-tab', title: 'Mobile Tab', tags: ['廣告'] }, {
+    launchRevealTransition: () => { revealCalled += 1; }
+  });
+
+  // First tap on tab expands
+  card.dispatchEvent({ type: 'click', target: tab });
+  assert.ok(card.classList.contains('is-tab-expanded'));
+  assert.strictEqual(revealCalled, 0);
+
+  // Second tap on tab collapses
+  card.dispatchEvent({ type: 'click', target: tab });
+  assert.ok(!card.classList.contains('is-tab-expanded'));
+  assert.strictEqual(revealCalled, 0);
+
+  // Desktop click on tab still launches reveal transition
+  global.matchMedia = () => ({ matches: false });
+  card.dispatchEvent({ type: 'click', target: tab });
+  assert.strictEqual(revealCalled, 1);
+
+  PCI.unbind(card);
+});

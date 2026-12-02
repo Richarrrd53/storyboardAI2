@@ -181,7 +181,25 @@
       }
     },
 
-    // ── Option Menu (5, trash shared above) ──
+    // ── Option Menu (6, trash shared above) ──
+    pin: {
+      family: 'directional',
+      duration: 960,
+      parts: {
+        body: {
+          origin: '12px 3px',
+          easing: EASE.directional,
+          keyframes: [
+            { transform: 'translate3d(0, 0, 0) scaleY(1)', offset: 0 },
+            { transform: 'translate3d(0, -1.6px, 0) scaleY(0.92)', offset: 0.28 },
+            { transform: 'translate3d(0, 1.4px, 0) scaleY(1.06)', offset: 0.62 },
+            { transform: 'translate3d(0, -0.3px, 0) scaleY(0.99)', offset: 0.84 },
+            { transform: 'translate3d(0, 0, 0) scaleY(1)', offset: 1 }
+          ]
+        }
+      }
+    },
+
     pencil: {
       family: 'organic',
       duration: 1380,
@@ -268,6 +286,82 @@
             { transform: 'translate3d(0, 0, 0)', offset: 0.44 },
             { transform: 'translate3d(0, 1.0px, 0)', offset: 0.64 },
             { transform: 'translate3d(0, 0, 0)', offset: 1 }
+          ]
+        }
+      }
+    },
+
+    // ── Export Formats (2) ──
+    json: {
+      family: 'mechanical',
+      duration: 960,
+      parts: {
+        leftBrace: {
+          origin: '6px 12px',
+          easing: EASE.mechanical,
+          keyframes: [
+            { transform: 'translate3d(0, 0, 0)', offset: 0 },
+            { transform: 'translate3d(-1.8px, 0, 0)', offset: 0.34 },
+            { transform: 'translate3d(0.45px, 0, 0)', offset: 0.72 },
+            { transform: 'translate3d(0, 0, 0)', offset: 1 }
+          ]
+        },
+        rightBrace: {
+          origin: '18px 12px',
+          easing: EASE.mechanical,
+          keyframes: [
+            { transform: 'translate3d(0, 0, 0)', offset: 0 },
+            { transform: 'translate3d(1.8px, 0, 0)', offset: 0.34 },
+            { transform: 'translate3d(-0.45px, 0, 0)', offset: 0.72 },
+            { transform: 'translate3d(0, 0, 0)', offset: 1 }
+          ]
+        }
+      }
+    },
+
+    pdf: {
+      family: 'mechanical',
+      duration: 1080,
+      parts: {
+        page: {
+          origin: '12px 12px',
+          easing: EASE.organic,
+          keyframes: [
+            { transform: 'translate3d(0, 0, 0) rotate(0deg)', offset: 0 },
+            { transform: 'translate3d(0, -1.1px, 0) rotate(-2deg)', offset: 0.34 },
+            { transform: 'translate3d(0, 0.2px, 0) rotate(0.5deg)', offset: 0.74 },
+            { transform: 'translate3d(0, 0, 0) rotate(0deg)', offset: 1 }
+          ]
+        },
+        corner: {
+          origin: '14px 8px',
+          easing: EASE.mechanical,
+          keyframes: [
+            { transform: 'scale(1)', offset: 0 },
+            { transform: 'scale(0.88)', offset: 0.32 },
+            { transform: 'scale(1.05)', offset: 0.7 },
+            { transform: 'scale(1)', offset: 1 }
+          ]
+        },
+        line1: {
+          origin: '8px 13px',
+          easing: EASE.directional,
+          keyframes: [
+            { transform: 'scaleX(1)', offset: 0 },
+            { transform: 'scaleX(0.72)', offset: 0.28 },
+            { transform: 'scaleX(1.04)', offset: 0.68 },
+            { transform: 'scaleX(1)', offset: 1 }
+          ]
+        },
+        line2: {
+          origin: '8px 17px',
+          easing: EASE.directional,
+          keyframes: [
+            { transform: 'scaleX(1)', offset: 0 },
+            { transform: 'scaleX(1)', offset: 0.14 },
+            { transform: 'scaleX(0.65)', offset: 0.42 },
+            { transform: 'scaleX(1.05)', offset: 0.76 },
+            { transform: 'scaleX(1)', offset: 1 }
           ]
         }
       }

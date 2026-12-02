@@ -457,10 +457,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+  flex-shrink: 0;
   opacity: 0;
   max-width: 0;
   transition: opacity 160ms ease,
               max-width 280ms var(--motion-ease-standard, cubic-bezier(.4, 0, .2, 1));
+}
+
+.project-folder-tab-tag-text[data-tag-index="0"] {
+  flex-shrink: 1;
+}
+
+.project-folder-tab-tag-text:not([hidden]) ~ .project-folder-tab-tag-text:not([hidden]) {
+  padding-left: 5px;
+  border-left: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+.project-folder-tab-tag-text[hidden],
+.project-folder-tab-tag-more[hidden] {
+  display: none !important;
 }
 
 .project-folder-tab-tag-more {
@@ -482,15 +497,15 @@
 
 .project-folder-tab.is-pinned .project-folder-tab-tag,
 .project-folder-card.is-pinned .project-folder-tab-tag {
-  --tab-tag-max-w: calc(100% - var(--folder-content-padding, 16px) - var(--folder-fillet, 24px) - 34px);
+  --tab-tag-max-w: calc(100% - var(--folder-content-padding, 16px) - var(--folder-fillet, 24px) - 24px);
 }
 
 .project-folder-pin-bookmark {
   position: absolute;
   top: -1px;
-  right: calc(var(--folder-fillet, 24px) + 6px);
-  width: clamp(11px, calc(100cqw * 14 / 316), 14px);
-  height: clamp(14px, calc(100cqw * 18 / 316), 18px);
+  right: calc(var(--folder-fillet, 24px) + 6px - clamp(8.25px, calc(100cqw * 10.5 / 316), 10.5px));
+  width: clamp(16.5px, calc(100cqw * 21 / 316), 21px);
+  height: clamp(21px, calc(100cqw * 27 / 316), 27px);
   display: inline-flex;
   align-items: flex-start;
   justify-content: center;
@@ -817,6 +832,48 @@
   transform: none;
 }
 
+}
+
+.project-folder-card:not(.project-card-deleted):not(.is-selected).is-tab-expanded .project-folder-tab-tag {
+  height: clamp(16px, calc(100cqw * 22 / 316), 22px);
+  max-width: var(--tab-tag-max-w);
+  padding: 0 8px 0 6px;
+  gap: 5px;
+}
+
+.project-folder-card:not(.project-card-deleted):not(.is-selected).is-tab-expanded .project-folder-tab-tag.is-uncategorized {
+  background: rgba(148, 163, 184, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.32);
+}
+
+.project-folder-card:not(.project-card-deleted):not(.is-selected).is-tab-expanded .project-folder-tab-tag.has-tags {
+  background: var(--color-surface-selected, rgba(37, 99, 235, 0.08));
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.28);
+}
+
+.project-folder-card:not(.project-card-deleted):not(.is-selected).is-tab-expanded .project-folder-tab-tag-text {
+  opacity: 1;
+  max-width: 100%;
+}
+
+.project-folder-card:not(.project-card-deleted):not(.is-selected).is-tab-expanded .project-folder-tab-tag-more {
+  opacity: 1;
+  max-width: 48px;
+}
+
+.projects-grid.is-selection-mode .project-folder-card.is-tab-expanded .project-folder-tab-tag {
+  opacity: 0;
+  max-width: 5px;
+  height: 5px;
+  padding: 0;
+  gap: 0;
+  box-shadow: none;
+}
+
+.projects-grid.is-selection-mode .project-folder-card.is-tab-expanded .project-folder-tab-tag-text,
+.projects-grid.is-selection-mode .project-folder-card.is-tab-expanded .project-folder-tab-tag-more {
+  opacity: 0;
+  max-width: 0;
 }
 
 /* ── 7. App-Level Transition Layer & Reveal Curtain (Phase 1～6) ── */

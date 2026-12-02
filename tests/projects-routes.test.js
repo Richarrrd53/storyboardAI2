@@ -57,7 +57,7 @@ test('Projects Routes: GET, PATCH tags, 401/403 authorization, and duplicate pre
           const updated = {
             ...current,
             ...data,
-            updatedAt: new Date()
+            updatedAt: data.updatedAt !== undefined ? data.updatedAt : new Date()
           };
           projects.set(where.id, updated);
           return updated;
@@ -92,12 +92,15 @@ test('Projects Routes: GET, PATCH tags, 401/403 authorization, and duplicate pre
 
   try {
     // Seed initial project with metadata and tags
+    const initialP1UpdatedAt = new Date('2026-02-01T12:00:00.000Z');
     const p1 = {
       id: 'p1',
       title: 'Commercial Project',
       authorId: 'user-1',
       metadata: { generationTaskId: 'task-123', tags: ['商業廣告', '品牌企劃'] },
       is_deleted: false,
+      createAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: initialP1UpdatedAt,
       shots: []
     };
     const p2 = {
@@ -154,10 +157,26 @@ test('Projects Routes: GET, PATCH tags, 401/403 authorization, and duplicate pre
     const patchBody = await patchRes.json();
     assert.deepEqual(patchBody.project.tags, ['短影音', '商業廣告']);
 
-    // Verify stored metadata retains generationTaskId
+    // Verify stored metadata retains generationTaskId and tags update does not change updatedAt
     const updatedInDb = projects.get('p1');
     assert.equal(updatedInDb.metadata.generationTaskId, 'task-123');
     assert.deepEqual(updatedInDb.metadata.tags, ['短影音', '商業廣告']);
+    assert.equal(new Date(updatedInDb.updatedAt).getTime(), initialP1UpdatedAt.getTime());
+
+    // 5b. PATCH /api/projects/:id - pin/unpin does not change updatedAt
+    const pinRes = await request('/api/projects/p1', { isPinned: true }, 'user-1', 'PATCH');
+    assert.equal(pinRes.status, 200);
+    const pinBody = await pinRes.json();
+    assert.equal(pinBody.project.isPinned, true);
+    assert.equal(new Date(pinBody.project.updateAt).getTime(), initialP1UpdatedAt.getTime());
+    assert.equal(new Date(projects.get('p1').updatedAt).getTime(), initialP1UpdatedAt.getTime());
+
+    // 5c. PATCH /api/projects/:id - renaming title DOES update updatedAt
+    const renameRes = await request('/api/projects/p1', { title: 'Commercial Project' }, 'user-1', 'PATCH');
+    assert.equal(renameRes.status, 200);
+    const renameBody = await renameRes.json();
+    assert.ok(new Date(renameBody.project.updateAt).getTime() > initialP1UpdatedAt.getTime());
+    assert.ok(new Date(projects.get('p1').updatedAt).getTime() > initialP1UpdatedAt.getTime());
 
     // 6. PATCH /api/projects/:id - update tags on legacy project with null metadata
     const patchLegacyRes = await request('/api/projects/p2', { tags: ['個人創作'] }, 'user-1', 'PATCH');

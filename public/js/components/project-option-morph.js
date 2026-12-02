@@ -37,8 +37,8 @@
       menuContent.innerHTML = `
         <button class="morph-item pin${isPinned ? ' is-pinned' : ''}" type="button" data-action="togglePin">
           <span class="morph-item-icon">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+            <svg data-im-icon="pin" width="14" height="14" viewBox="0 0 24 24" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path data-im-part="body" d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
             </svg>
           </span>
           <span>${isPinned ? '取消置頂' : '置頂分鏡'}</span>

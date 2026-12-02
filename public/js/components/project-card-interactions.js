@@ -32,6 +32,7 @@
     const isPinned = Boolean(!isDeleted && (project.isPinned ?? project.metadata?.isPinned));
     card.classList?.toggle?.('is-pinned', isPinned);
     card.querySelector?.('.project-folder-tab')?.classList?.toggle?.('is-pinned', isPinned);
+    global.ProjectCard?.syncTabTagOverflow?.(card);
   }
 
   function resolveCurrentProject(card, fallbackProject) {
@@ -121,6 +122,7 @@
     if (card.classList?.contains('is-menu-open')) keepClasses.push('is-menu-open');
     if (card.classList?.contains('is-navigating')) keepClasses.push('is-navigating');
     if (card.classList?.contains('is-expanded')) keepClasses.push('is-expanded');
+    if (card.classList?.contains('is-tab-expanded')) keepClasses.push('is-tab-expanded');
     if (card.classList?.contains('is-selected')) keepClasses.push('is-selected');
 
     const isPinned = Boolean(!isDeleted && (project.isPinned ?? project.metadata?.isPinned));
@@ -240,9 +242,24 @@
     }
 
     // 4. 卡片懸浮展開與 Prefetch
+    const folderTabEl = card.querySelector ? card.querySelector('.project-folder-tab') : null;
+    if (folderTabEl) {
+      global.ProjectCard?.syncTabTagOverflow?.(card);
+      const tabResizeObserver = typeof global.ResizeObserver === 'function'
+        ? new global.ResizeObserver(() => {
+            global.ProjectCard?.syncTabTagOverflow?.(card);
+          })
+        : null;
+      tabResizeObserver?.observe(folderTabEl);
+      cleanupFns.push(() => {
+        tabResizeObserver?.disconnect();
+      });
+    }
+
     const onCardEnter = (event) => {
       if (event?.pointerType === 'touch') return;
       if (isDeleted || getSelectionController()?.isActive?.()) return;
+      global.ProjectCard?.syncTabTagOverflow?.(card);
       card.classList?.add('is-expanded');
       const currentProject = getCurrentProject();
       const prefetchOpts = { id: currentProject.id, intentKey: card };
@@ -283,6 +300,21 @@
 
       // 確保不是點擊在 Option Button 上
       if (e && e.target && e.target.closest && e.target.closest('.project-option-btn')) {
+        return;
+      }
+
+      // 手機版點擊 Tab 區域觸發標籤展開 / 收合
+      const tabEl = e?.target?.closest?.('.project-folder-tab');
+      const isMobileOrTouch = Boolean(
+        global.matchMedia?.('(max-width: 768px)')?.matches
+        || global.matchMedia?.('(hover: none), (pointer: coarse)')?.matches
+        || e?.pointerType === 'touch'
+      );
+      if (tabEl && !isDeleted && isMobileOrTouch) {
+        e.preventDefault?.();
+        e.stopPropagation?.();
+        global.ProjectCard?.syncTabTagOverflow?.(card);
+        card.classList?.toggle?.('is-tab-expanded');
         return;
       }
 

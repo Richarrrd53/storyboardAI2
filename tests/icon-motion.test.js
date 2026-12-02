@@ -54,7 +54,8 @@ function createMockSvg(name, partNames) {
 test('IconMotion: all 14 unique semantic definitions (covering 16 icons) exist and end at rest', () => {
   const expected = [
     'home', 'add', 'folder', 'trash', 'flame', 'compass',
-    'pencil', 'tag', 'copy', 'download',
+    'pin', 'pencil', 'tag', 'copy', 'download',
+    'json', 'pdf',
     'profile', 'upgrade', 'settings', 'logout'
   ];
   for (const name of expected) {
@@ -120,12 +121,17 @@ test('SVG markup: all 16 icons are layered with data-im-icon and data-im-part in
   }
 
   const optionMorphJs = fs.readFileSync(path.join(__dirname, '../public/js/components/project-option-morph.js'), 'utf8');
-  for (const name of ['pencil', 'tag', 'copy', 'download', 'trash']) {
+  for (const name of ['pin', 'pencil', 'tag', 'copy', 'download', 'trash']) {
     assert.ok(optionMorphJs.includes(`data-im-icon="${name}"`), `project-option-morph.js missing data-im-icon="${name}"`);
   }
 
   const appShellJs = fs.readFileSync(path.join(__dirname, '../public/js/shell/app-shell.js'), 'utf8');
   for (const name of ['profile', 'upgrade', 'trash', 'settings', 'logout']) {
     assert.ok(appShellJs.includes(`data-im-icon="${name}"`), `app-shell.js missing data-im-icon="${name}"`);
+  }
+
+  const exportDialogJs = fs.readFileSync(path.join(__dirname, '../public/js/features/export/export-dialog.js'), 'utf8');
+  for (const name of ['json', 'pdf', 'download']) {
+    assert.ok(exportDialogJs.includes(`data-im-icon="${name}"`), `export-dialog.js missing data-im-icon="${name}"`);
   }
 });

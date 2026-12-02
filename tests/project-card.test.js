@@ -129,7 +129,7 @@ test('ProjectCard.renderProjectCard handles single shot without secondary card a
   assert.ok(html.includes('直向 9:16'));
 });
 
-test('ProjectCard.renderProjectCard renders tags cleanly and escapes HTML in tags', () => {
+test('ProjectCard.renderProjectCard hides tags in folder tab dot, escapes HTML, and omits body tags row', () => {
   const pWithTags = {
     id: 'proj-tags',
     title: '標籤專案',
@@ -138,31 +138,32 @@ test('ProjectCard.renderProjectCard renders tags cleanly and escapes HTML in tag
   };
 
   const html = ProjectCard.renderProjectCard(pWithTags, { variant: 'default' });
-  assert.ok(html.includes('project-tags-row'));
-  assert.ok(html.includes('project-tag-pill'));
-  assert.ok(html.includes('#商業廣告'));
-  assert.ok(html.includes('#短影音 &lt;特別篇&gt;'));
-  assert.ok(html.includes('#品牌 &amp; 企劃'));
+  assert.ok(!html.includes('project-tags-row'));
+  assert.ok(!html.includes('project-tag-pill'));
+  assert.ok(html.includes('project-folder-tab-tag has-tags'));
+  assert.ok(html.includes('標籤：商業廣告、短影音 &lt;特別篇&gt;、品牌 &amp; 企劃'));
+  assert.ok(html.includes('商業廣告'));
+  assert.ok(html.includes('2+'));
   assert.ok(!html.includes('<特別篇>')); // must escape
 
-  // Compact variant should show first 2 tags and +1 more
+  // Compact variant also keeps tags in the tab dot without body tags row
   const compactHtml = ProjectCard.renderProjectCard(pWithTags, { variant: 'compact' });
-  assert.ok(compactHtml.includes('project-tags-row-compact'));
-  assert.ok(compactHtml.includes('#商業廣告'));
-  assert.ok(compactHtml.includes('+1'));
+  assert.ok(!compactHtml.includes('project-tags-row'));
+  assert.ok(compactHtml.includes('project-folder-tab-tag has-tags'));
+  assert.ok(compactHtml.includes('2+'));
 
-  // Without tags: no tags row
+  // Without tags: uncategorized tab dot and no body tags row
   const pNoTags = { id: 'p-none', title: '無標籤專案', ratio: '16:9' };
   const htmlNoTags = ProjectCard.renderProjectCard(pNoTags);
   assert.ok(!htmlNoTags.includes('project-tags-row'));
+  assert.ok(htmlNoTags.includes('project-folder-tab-tag is-uncategorized'));
 });
 
-test('Dashboard compact card normalizes metadata tags before its two-tag display limit', () => {
+test('Dashboard compact card normalizes metadata tags in tab dot without rendering body pills', () => {
   const html = ProjectCard.buildHomeRecentCardHTML({ id: 'legacy', metadata: { tags: [' A ', 'A', '', 'B', 'C', null] } });
-  assert.equal((html.match(/data-tag="A"/g) || []).length, 1);
-  assert.ok(html.includes('data-tag="B"'));
-  assert.ok(!html.includes('data-tag="C"'));
-  assert.ok(html.includes('project-tag-pill-more">+1'));
+  assert.ok(!html.includes('project-tags-row'));
+  assert.ok(html.includes('標籤：A、B、C'));
+  assert.ok(html.includes('project-folder-tab-tag-more">2+'));
 });
 
 
@@ -265,4 +266,74 @@ test('Tab tag pill and pinned bookmark render states and signature updates', () 
  const sigUnpinned = ProjectCard.getCardSignature({ id: 'p4', title: 'S', ratio: '16:9', isPinned: false });
  const sigPinned = ProjectCard.getCardSignature({ id: 'p4', title: 'S', ratio: '16:9', isPinned: true });
  assert.notEqual(sigUnpinned, sigPinned);
+});
+
+test('syncTabTagOverflow fits horizontal tags and shows N+ only for overflowing tags, accounting for pin bookmark', () => {
+  const prevGetComputedStyle = global.getComputedStyle;
+  function makeMockCard({ tabWidth, isPinned, tagWidths }) {
+    const items = tagWidths.map((w, idx) => ({
+      dataset: { tagIndex: String(idx) },
+      scrollWidth: w,
+      hidden: false
+    }));
+    const moreEl = { scrollWidth: 22, textContent: `${tagWidths.length - 1}+`, hidden: false };
+    const pinEl = isPinned ? { getBoundingClientRect: () => ({ width: 21 }) } : null;
+    const tagEl = {
+      classList: { contains: cls => cls === 'has-tags' },
+      querySelectorAll: sel => sel === '.project-folder-tab-tag-text' ? items : [],
+      querySelector: sel => sel === '.project-folder-tab-tag-more' ? moreEl : null
+    };
+    const tabEl = {
+      clientWidth: tabWidth,
+      classList: { contains: cls => cls === 'is-pinned' ? isPinned : false },
+      querySelector: sel => {
+        if (sel === '.project-folder-tab-tag') return tagEl;
+        if (sel === '.project-folder-pin-bookmark') return pinEl;
+        return null;
+      }
+    };
+    const card = {
+      classList: { contains: cls => cls === 'is-pinned' ? isPinned : false },
+      querySelector: sel => sel === '.project-folder-tab' ? tabEl : null
+    };
+    return { card, items, moreEl, tagEl, pinEl };
+  }
+
+  try {
+    // 1. Wide unpinned tab: all 3 tags (40 + 40 + 40) fit, N+ hidden
+    const wideUnpinned = makeMockCard({ tabWidth: 256, isPinned: false, tagWidths: [40, 40, 40] });
+    global.getComputedStyle = el => {
+      if (el === wideUnpinned.card) return { getPropertyValue: () => '24px' };
+      if (el === wideUnpinned.tagEl) return { left: '16px' };
+      return { right: '20px' };
+    };
+    ProjectCard.syncTabTagOverflow(wideUnpinned.card);
+    assert.deepEqual(wideUnpinned.items.map(i => i.hidden), [false, false, false]);
+    assert.equal(wideUnpinned.moreEl.hidden, true);
+
+    // 2. 235px unpinned fits all 3 tags (154 <= 161), while 235px pinned reduces budget (148 < 154) so 3rd overflows into 1+
+    const unpinned235 = makeMockCard({ tabWidth: 235, isPinned: false, tagWidths: [44, 44, 44] });
+    global.getComputedStyle = el => {
+      if (el === unpinned235.card) return { getPropertyValue: () => '24px' };
+      if (el === unpinned235.tagEl) return { left: '16px' };
+      return { right: '20px' };
+    };
+    ProjectCard.syncTabTagOverflow(unpinned235.card);
+    assert.deepEqual(unpinned235.items.map(i => i.hidden), [false, false, false]);
+    assert.equal(unpinned235.moreEl.hidden, true);
+
+    const pinned235 = makeMockCard({ tabWidth: 235, isPinned: true, tagWidths: [44, 44, 44] });
+    global.getComputedStyle = el => {
+      if (el === pinned235.card) return { getPropertyValue: () => '24px' };
+      if (el === pinned235.tagEl) return { left: '16px' };
+      if (el === pinned235.pinEl) return { right: '20px' }; // rightReserve = 20 + 21 + 6 = 47
+      return {};
+    };
+    ProjectCard.syncTabTagOverflow(pinned235.card);
+    assert.deepEqual(pinned235.items.map(i => i.hidden), [false, false, true]);
+    assert.equal(pinned235.moreEl.hidden, false);
+    assert.equal(pinned235.moreEl.textContent, '1+');
+  } finally {
+    global.getComputedStyle = prevGetComputedStyle;
+  }
 });

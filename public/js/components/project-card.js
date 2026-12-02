@@ -258,12 +258,14 @@
 
   function buildTabInnerHTML(tags, isPinned) {
     const hasTags = tags.length > 0;
-    const primaryTag = hasTags ? escapeHtml(tags[0]) : '未分類';
     const tabAria = hasTags ? `標籤：${tags.map(escapeHtml).join('、')}` : '未分類';
+    const tagItemsHTML = hasTags
+      ? tags.map((tag, idx) => `<span class="project-folder-tab-tag-text" data-tag-index="${idx}">${escapeHtml(tag)}</span>`).join('')
+      : '<span class="project-folder-tab-tag-text">未分類</span>';
     return `
       <span class="project-folder-tab-tag ${hasTags ? 'has-tags' : 'is-uncategorized'}" aria-label="${tabAria}">
         <span class="project-folder-tab-dot" aria-hidden="true"></span>
-        <span class="project-folder-tab-tag-text">${primaryTag}</span>
+        ${tagItemsHTML}
         ${tags.length > 1 ? `<span class="project-folder-tab-tag-more">${tags.length - 1}+</span>` : ''}
       </span>
       ${isPinned ? `
@@ -274,6 +276,75 @@
         </span>
       ` : ''}
     `;
+  }
+
+  function syncTabTagOverflow(card) {
+    if (!card || typeof card.querySelector !== 'function') return;
+    const tabEl = card.querySelector('.project-folder-tab');
+    const tagEl = tabEl?.querySelector?.('.project-folder-tab-tag');
+    if (!tabEl || !tagEl || !tagEl.classList?.contains?.('has-tags')) return;
+
+    const items = Array.from(tagEl.querySelectorAll?.('.project-folder-tab-tag-text') || []);
+    const moreEl = tagEl.querySelector?.('.project-folder-tab-tag-more');
+    if (items.length === 0) return;
+
+    const tabWidth = tabEl.clientWidth || tabEl.getBoundingClientRect?.().width || 0;
+    if (tabWidth <= 0) return;
+
+    items.forEach(item => { item.hidden = false; });
+
+    const csCard = global.getComputedStyle?.(card);
+    const csTag = global.getComputedStyle?.(tagEl);
+    const leftPad = parseFloat(csTag?.left) || 16;
+    const fillet = parseFloat(csCard?.getPropertyValue?.('--folder-fillet')) || 24;
+    const isPinned = Boolean(tabEl.classList?.contains?.('is-pinned') || card.classList?.contains?.('is-pinned'));
+    const pinEl = isPinned ? tabEl.querySelector?.('.project-folder-pin-bookmark') : null;
+
+    let rightReserve = fillet + 10;
+    if (isPinned) {
+      if (pinEl) {
+        const pinWidth = pinEl.getBoundingClientRect?.().width || 21;
+        const pinRight = parseFloat(global.getComputedStyle?.(pinEl)?.right);
+        rightReserve = (Number.isFinite(pinRight) ? pinRight : Math.max(0, fillet - 4.5)) + pinWidth + 6;
+      } else {
+        rightReserve = fillet + 24;
+      }
+    }
+
+    const maxBoxWidth = Math.max(40, tabWidth - leftPad - rightReserve);
+    // Expanded capsule reserves 14px inline padding + 5px dot + 5px gap
+    const contentBudget = Math.max(20, maxBoxWidth - 24);
+    const itemWidths = items.map(item => Math.ceil(item.scrollWidth || item.getBoundingClientRect?.().width || 0));
+    const moreWidth = moreEl ? Math.max(24, Math.ceil(moreEl.scrollWidth || moreEl.getBoundingClientRect?.().width || 0)) + 5 : 29;
+
+    let usedWidth = itemWidths[0];
+    let visibleCount = 1;
+    for (let i = 1; i < items.length; i++) {
+      const remainingAfter = items.length - 1 - i;
+      const neededMore = remainingAfter > 0 ? moreWidth : 0;
+      const itemCost = 5 + 6 + itemWidths[i]; // gap + divider spacing + text width
+      if (usedWidth + itemCost + neededMore <= contentBudget) {
+        usedWidth += itemCost;
+        visibleCount++;
+      } else {
+        break;
+      }
+    }
+
+    items.forEach((item, idx) => {
+      item.hidden = idx >= visibleCount;
+    });
+
+    const overflowCount = items.length - visibleCount;
+    if (moreEl) {
+      if (overflowCount > 0) {
+        moreEl.textContent = `${overflowCount}+`;
+        moreEl.hidden = false;
+      } else {
+        moreEl.textContent = '';
+        moreEl.hidden = true;
+      }
+    }
   }
 
   function renderProjectCard(p, options = {}) {
@@ -304,7 +375,6 @@
     const hasSecondary = shotsCount > 1;
 
     const tags = resolveProjectTags(p);
-    const hasTags = tags.length > 0;
     const isPinned = resolveProjectPinned(p, isHistory);
 
     return `
@@ -354,15 +424,6 @@
           <div class="project-title-wrapper">
             <${titleTag} class="project-title" ${titleAttrs} title="${titleEsc}">${titleEsc}</${titleTag}>
           </div>
-          ${hasTags ? `
-            <div class="project-tags-row${variant === 'compact' ? ' project-tags-row-compact' : ''}" aria-label="專案標籤">
-              ${(variant === 'compact' ? tags.slice(0, 2) : tags).map(t => {
-                const tagEsc = escapeHtml(t);
-                return readonly ? `<span class="project-tag-pill">#${tagEsc}</span>` : `<button type="button" class="project-tag-pill" data-tag="${tagEsc}" title="標籤：${tagEsc}">#${tagEsc}</button>`;
-              }).join('')}
-              ${variant === 'compact' && tags.length > 2 ? `<span class="project-tag-pill project-tag-pill-more">+${tags.length - 2}</span>` : ''}
-            </div>
-          ` : ''}
           <div class="project-meta">
             <span class="project-meta-pill project-meta-shot">${shotsCount} 鏡頭</span>
             <span class="project-meta-pill project-meta-ratio">${ratioText}</span>
@@ -499,34 +560,7 @@
       }
     }
     card.classList?.toggle?.('is-pinned', isPinned);
-    const displayTags = variant === 'compact' ? tags.slice(0, 2) : tags;
-    const extraCount = variant === 'compact' && tags.length > 2 ? tags.length - 2 : 0;
-    const tagsSig = `${displayTags.join('\u0001')}|${extraCount}`;
-    let tagsRow = contentEl.querySelector('.project-tags-row');
-
-    if (tags.length === 0) {
-      if (tagsRow) tagsRow.remove?.();
-    } else if (!tagsRow || tagsRow.dataset?.tagsSig !== tagsSig) {
-      const doc = card.ownerDocument || (typeof document !== 'undefined' ? document : null);
-      if (doc) {
-        if (!tagsRow) {
-          tagsRow = doc.createElement('div');
-          tagsRow.className = `project-tags-row${variant === 'compact' ? ' project-tags-row-compact' : ''}`;
-          tagsRow.setAttribute?.('aria-label', '專案標籤');
-          const metaEl = contentEl.querySelector('.project-meta');
-          if (metaEl && typeof contentEl.insertBefore === 'function') {
-            contentEl.insertBefore(tagsRow, metaEl);
-          } else {
-            contentEl.appendChild(tagsRow);
-          }
-        }
-        tagsRow.dataset.tagsSig = tagsSig;
-        tagsRow.innerHTML = displayTags.map(t => {
-          const tagEsc = escapeHtml(t);
-          return `<button type="button" class="project-tag-pill" data-tag="${tagEsc}" data-delegated-tag="1" title="標籤：${tagEsc}">#${tagEsc}</button>`;
-        }).join('') + (extraCount > 0 ? `<span class="project-tag-pill project-tag-pill-more">+${extraCount}</span>` : '');
-      }
-    }
+    contentEl.querySelector('.project-tags-row')?.remove?.();
 
     // 5. Secondary preview card (stack indicator for > 1 shots)
     const stack = card.querySelector('.project-folder-preview-stack');
@@ -552,6 +586,7 @@
     // 6. Update project data reference (no stale closures!)
     projectData.set(card, p);
     global.ProjectCardInteractions?.updateProject?.(card, p);
+    syncTabTagOverflow(card);
     return true;
   }
 
@@ -559,6 +594,7 @@
     register:(card, project)=>projectData.set(card,project),
     getCardSignature,
     patchCardElement,
+    syncTabTagOverflow,
     resolveFolderGeometry, captureGeometry, createPreview,
     escapeHtml,
     formatRatioBadge,

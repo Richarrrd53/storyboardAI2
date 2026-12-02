@@ -1256,6 +1256,7 @@ app.patch('/api/projects/:id', async (req, res) => {
         const dataToUpdate = {};
         const currentMetadata = (project.metadata && typeof project.metadata === 'object' && !Array.isArray(project.metadata)) ? project.metadata : {};
         let nextMetadata = null;
+        const isContentEdit = title !== undefined;
 
         if (title !== undefined) {
             if (!title || !title.trim()) {
@@ -1289,17 +1290,26 @@ app.patch('/api/projects/:id', async (req, res) => {
             dataToUpdate.metadata = nextMetadata;
         }
 
+        // 修改標籤或置頂狀態不計為內容編輯，保留原有的編輯時間
+        if (!isContentEdit) {
+            dataToUpdate.updatedAt = project.updatedAt || project.createAt || new Date();
+        }
+
         const updated = await prisma.project.update({
             where: { id },
             data: dataToUpdate
         });
+
+        const effectiveUpdatedAt = isContentEdit
+            ? (updated.updatedAt || updated.createAt)
+            : (project.updatedAt || updated.updatedAt || updated.createAt);
 
         const formatted = {
             ...updated,
             tags: (updated.metadata && typeof updated.metadata === 'object' && Array.isArray(updated.metadata.tags)) ? updated.metadata.tags : [],
             isPinned: Boolean(updated.metadata && typeof updated.metadata === 'object' && updated.metadata.isPinned),
             createAt: toTaipeiTZ(updated.createAt),
-            updateAt: toTaipeiTZ(updated.updatedAt || updated.createAt)
+            updateAt: toTaipeiTZ(effectiveUpdatedAt)
         };
 
         res.json({ message: '專案已成功更新', project: formatted });
