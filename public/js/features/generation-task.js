@@ -156,12 +156,17 @@
       const error = new Error('Generation cancelled'); error.name = 'AbortError'; throw error;
     }
   }
+  async function parseJsonResponse(response) {
+    const raw = typeof response.text === 'function' ? await response.text() : JSON.stringify(await response.json());
+    if (!raw) return {};
+    try { return JSON.parse(raw); } catch { return { error: raw.slice(0, 200) }; }
+  }
   async function requestJSON(run, controller, url, options) {
     assertRun(run, controller);
     const token = runOwners.get(run);
     const response = await fetch(url, { ...options, headers: { ...options?.headers, ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal: controller.signal });
     assertRun(run, controller);
-    const data = await response.json();
+    const data = await parseJsonResponse(response);
     assertRun(run, controller);
     if (!response.ok) {
       const error = new Error(data.details || data.error || '服務暫時無法處理，請稍後再試');
@@ -615,7 +620,7 @@
                 ...(type === 'story' ? { contract: 'freeform-v2', duration: input.duration, templateId: input.selectedTemplate?.id || null, includeThoughts: true } : {}) })
         });
         assertActive();
-        const data = await res.json();
+        const data = await parseJsonResponse(res);
         assertActive();
         if (!res.ok) {
             const err = new Error(data.details || data.error || '請求異常');

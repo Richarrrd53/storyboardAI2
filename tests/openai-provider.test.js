@@ -112,6 +112,13 @@ test('OpenAI model config and capabilities enforce task boundaries and disable u
     assert.equal(imgConfig.aspectRatio, '9:16');
     assert.equal(imgConfig.size, '864x1536');
     assert.equal(imgConfig.model, 'gpt-image-2-2026-04-21');
+
+    const storyConfig = getOpenAIModelConfig('story', {}, { OPENAI_API_KEY: 'sk-test' });
+    assert.equal(storyConfig.model, 'gpt-6.1-sol');
+    assert.equal(storyConfig.max_output_tokens, 16384);
+    assert.deepEqual(storyConfig.reasoning, { effort: 'medium' });
+    assert.equal(openaiAdapter.resolveOpenAITimeoutMs('story', undefined, {}), 240000);
+    assert.equal(openaiAdapter.resolveOpenAITimeoutMs('image', undefined, {}), 120000);
 });
 
 test('OpenAI adapter handles text, structured JSON, usage, refusal, incomplete, empty, and timeout', async () => {
@@ -197,6 +204,7 @@ test('OpenAI error classification distinguishes auth, rate limit, model, schema,
     assert.equal(classifyOpenAIError({ status: 400, message: 'invalid json_schema strict mode' }).code, 'AI_SCHEMA_ERROR');
     assert.equal(classifyOpenAIError({ status: 400, message: 'invalid temperature' }).code, 'AI_INVALID_REQUEST');
     assert.equal(classifyOpenAIError({ code: 'AI_UPSTREAM_TIMEOUT' }).code, 'AI_TIMEOUT');
+    assert.equal(classifyOpenAIError({ code: 'AI_INCOMPLETE_RESPONSE' }).code, 'AI_INCOMPLETE_RESPONSE');
     assert.equal(classifyOpenAIError({ code: 'AI_REQUEST_CANCELLED' }).code, 'AI_REQUEST_CANCELLED');
     assert.equal(classifyOpenAIError({ status: 503 }).code, 'AI_TEMPORARY_FAILURE');
 });
